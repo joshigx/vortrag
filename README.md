@@ -15,18 +15,26 @@ npm run dev -- --open        # Entwicklungsserver, z. B. http://localhost:5173
 npm run dev -- --host        # zusätzlich im WLAN erreichbar (Handys der Zuhörer)
 ```
 
-## Bauen & online stellen
+## Online: GitHub Pages
 
-Die App läuft vollständig im Browser (kein Server nötig). `npm run build` erzeugt eine statische Seite im Ordner
-`build/`, die man auf jeden Webspace legen kann.
+Die App ist eine rein statische Seite, ein Server oder Docker ist nicht nötig. Die GitHub Action
+`.github/workflows/pages.yml` baut bei jedem Push und veröffentlicht den **Standard-Branch** automatisch unter
 
-- **Netlify / Vercel / Cloudflare Pages:** Repository verbinden, Build-Befehl `npm run build`, Ausgabeordner `build`.
-- **GitHub Pages:** Die Seite liegt dort unter `https://<user>.github.io/<repo>/`, deshalb mit Basis-Pfad bauen:
-  ```sh
-  BASE_PATH=/<repo> npm run build
-  ```
-  und den Inhalt von `build/` veröffentlichen (z. B. per GitHub Action `actions/upload-pages-artifact`, Pfad `build`).
-- **Lokal testen:** `npm run preview`
+**https://joshigx.github.io/vortrag/**
+
+Andere Branches und Pull Requests werden nur gebaut und geprüft, nicht veröffentlicht.
+
+Einmalig einrichten: Repository → *Settings* → *Pages* → *Build and deployment* → Source: **GitHub Actions**.
+
+## Lokal vorführen (ohne Internet)
+
+```sh
+npm run build
+npm run preview -- --host      # im WLAN erreichbar, z. B. http://<IP-des-Laptops>:4173
+```
+
+`build/index.html` per Doppelklick zu öffnen funktioniert nicht – der Browser blockiert dann die Skripte.
+Es reicht aber jeder einfache Webserver, z. B. `python3 -m http.server -d build 8080`.
 
 ## Ablauf im Vortrag (geführte Tour, 8 Schritte)
 
