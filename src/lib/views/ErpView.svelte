@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AppWindow from '#lib/components/AppWindow.svelte';
+	import ErpOverload from '#lib/components/ErpOverload.svelte';
 	import Planboard from '#lib/components/Planboard.svelte';
 	import { COLORS, NEW_ORDER, PRODUCTS } from '#lib/sim/data.ts';
 	import { NEW_ID, demo } from '#lib/sim/demo.svelte.ts';
@@ -81,6 +82,7 @@
 					<li>Der zugesagte Liefertermin (Tag 3) wird trotzdem nicht korrigiert</li>
 				</ul>
 				<Planboard {plan} highlight={NEW_ID} />
+				<ErpOverload {plan} />
 				{#if !demo.atpDone}
 					<div class="cta">
 						<span>Das ERP kann diese Konflikte nicht selbst auflösen.</span>
