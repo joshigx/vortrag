@@ -54,38 +54,16 @@ export interface Confirmation {
 	text: string;
 }
 
-export interface Alert {
-	id: string;
-	severity: 'hoch' | 'mittel' | 'info';
-	text: string;
-	resolved: boolean;
-	source: string;
-}
-
 export const NEW_ID = NEW_ORDER.id;
 export const APS_NEW_QTY = 20;
-/** Zusage des Lieferanten AkkuTec über das Lieferantenportal (Collaboration) */
-export const SUPPLIER_COMMIT = { component: 'M-350', qty: 20, day: 2 };
 
 export const ATP_STEPS = [
-	{ node: 'plant-hh', title: 'Werk Hamburg', text: 'Fertigwarenbestand: 0 Stk', qty: 0, day: null },
-	{ node: 'dc', title: 'Zentrallager Kassel', text: '30 Stk verfügbar → reserviert, Lieferung Tag 2', qty: 30, day: 2 },
-	{ node: 'plant-l', title: 'Werk Leipzig', text: '10 Stk verfügbar → Umlagerung, Lieferung Tag 3', qty: 10, day: 3 },
-	{
-		node: 'sup-akku',
-		title: 'Lieferant AkkuTec (Lieferantenportal)',
-		text: '20 Akkus bis Tag 2 zugesagt – das ERP rechnet nur mit der Stammdaten-Wiederbeschaffungszeit von 5 Tagen',
-		qty: 20,
-		day: 2
-	},
-	{
-		node: 'plant-hh',
-		title: 'Capable-to-Promise Werk Hamburg',
-		text: 'Restmenge 20 Stk: Akkus ✓ (Bestand + Zusage AkkuTec), Kapazität Lackieranlage bis Tag 3 ✓',
-		qty: 20,
-		day: 3
-	},
-	{ node: 'cust', title: 'Ergebnis', text: '60 Stk zum Wunschtermin Tag 3 bestätigt', qty: 60, day: 3 }
+	{ node: 'plant-hh', title: 'Werk Hamburg', text: '0 Stk auf Lager', qty: 0, day: null },
+	{ node: 'dc', title: 'Zentrallager Kassel', text: '30 Stk → Lieferung Tag 2', qty: 30, day: 2 },
+	{ node: 'plant-l', title: 'Werk Leipzig', text: '10 Stk → Lieferung Tag 3', qty: 10, day: 3 },
+	{ node: 'sup-akku', title: 'Lieferant AkkuTec', text: 'sagt 20 Akkus bis Tag 2 zu (ERP rechnet mit 5 Tagen)', qty: 20, day: 2 },
+	{ node: 'plant-hh', title: 'Werk Hamburg', text: 'fertigt die restlichen 20 Stk bis Tag 3 (Kapazität geprüft)', qty: 20, day: 3 },
+	{ node: 'cust', title: 'Ergebnis', text: '60 Stk zum Wunschtermin Tag 3 bestätigt ✓', qty: 60, day: 3 }
 ] as const;
 
 export const DISTURBANCES: Record<StageId, { duration: number; cause: string; code: string; sensor: string }> = {
@@ -108,7 +86,6 @@ class Demo {
 
 	// ---------------- ERP
 	orders = $state<SalesOrder[]>(structuredClone(BACKLOG));
-	orderFormOpen = $state(false);
 	newOrderEntered = $state(false);
 	mrpStage = $state(0);
 
@@ -126,15 +103,13 @@ class Demo {
 	// ---------------- MES
 	mes = $state<MesState | null>(null);
 	running = $state(false);
-	speed = $state(10);
+	speed = $state(12);
 	soll = $state.raw<Segment[][]>([]);
 	sollFaEnd = $state.raw<Record<string, number>>({});
 	sollEnd = $state(0);
 	prognosis = $state.raw<ReturnType<typeof forecast> | null>(null);
 	decision = $state<'none' | 'overtime' | 'defer'>('none');
 	overtime = $state(0);
-	erpLastUpdate = $state<number | null>(null);
-	alarmKnownAt = $state<number | null>(null);
 	private rand = makeRand(7);
 	private raf = 0;
 	private lastTs = 0;
@@ -151,21 +126,15 @@ class Demo {
 	apsStartPlan = $derived(erpPlan(this.apsJobs));
 	apsPlan = $derived(this.search?.done ? this.search.best : null);
 	material = $derived(materialCheck(this.erpJobs, COMPONENTS));
-	apsMaterial = $derived(
-		materialCheck(
-			this.apsJobs,
-			COMPONENTS.map((c) =>
-				this.atpDone && c.id === SUPPLIER_COMMIT.component ? { ...c, stock: c.stock + SUPPLIER_COMMIT.qty } : c
-			)
-		)
-	);
 	clock = $derived(this.mes ? fmtClock(this.mes.t) : null);
 	newOrder = $derived(this.orders.find((o) => o.id === NEW_ID) ?? null);
 	activeDisturbance = $derived(
 		this.mes?.machines.find((m) => m.downRemaining > 0) ? this.mes.disturbances[this.mes.disturbances.length - 1] : null
 	);
 	overrun = $derived(this.prognosis ? Math.max(0, Math.round(this.prognosis.end - SHIFT_MIN)) : 0);
-	alerts = $derived(this.computeAlerts());
+	/** APS-Planung läuft gerade (Netzwerkprüfung oder Optimierung) */
+	apsBusy = $derived(this.atpStep >= 0 && !this.search?.done);
+	mrpBusy = $derived(this.mrpStage > 0 && this.mrpStage < 5);
 
 	// =====================================================================
 	// Datenfluss
@@ -196,7 +165,6 @@ class Demo {
 		if (this.newOrderEntered) return;
 		this.orders = [...this.orders, structuredClone(NEW_ORDER)];
 		this.newOrderEntered = true;
-		this.orderFormOpen = false;
 		this.send({
 			from: 'KUNDE',
 			to: 'ERP',
@@ -220,12 +188,22 @@ class Demo {
 		);
 	}
 
+	/** Ein Klick: Auftrag ins ERP übernehmen und gleich den MRP-Lauf starten */
+	async receiveOrder() {
+		if (this.newOrderEntered) return;
+		const run = this.runId;
+		this.enterOrder();
+		await sleep(900);
+		if (run !== this.runId) return;
+		await this.runMrp();
+	}
+
 	async runMrp() {
 		if (this.mrpStage > 0 && this.mrpStage < 5) return;
 		const run = this.runId;
 		for (let s = 1; s <= 5; s++) {
 			this.mrpStage = s;
-			await sleep(s === 5 ? 0 : 900);
+			await sleep(s === 5 ? 0 : 600);
 			if (run !== this.runId) return;
 		}
 	}
@@ -247,7 +225,7 @@ class Demo {
 		});
 		for (let i = 0; i < ATP_STEPS.length; i++) {
 			this.atpStep = i;
-			await sleep(1300);
+			await sleep(1000);
 			if (run !== this.runId) return;
 		}
 		// CTP-Prüfung wirklich rechnen: Ist mit 20 Stück ein termingerechter Plan möglich?
@@ -273,10 +251,29 @@ class Demo {
 		);
 	}
 
-	ctpFeasible = $derived.by(() => {
-		if (!this.atpDone) return null;
-		return optimize(this.apsJobs).bestCost.late === 0;
-	});
+	/** Ein Klick: Global ATP (Netzwerk) und danach PP/DS-Optimierung */
+	async runAps() {
+		if (!this.newOrderEntered || this.atpStep >= 0) return;
+		const run = this.runId;
+		await this.runAtp();
+		if (run !== this.runId) return;
+		await sleep(600);
+		if (run !== this.runId) return;
+		await this.runOptimization();
+	}
+
+	/** Ein Klick: Plan APS -> ERP übergeben und Tag 1 ERP -> MES freigeben */
+	async handover() {
+		if (!this.apsPlan || this.released) return;
+		const run = this.runId;
+		this.transferPlan();
+		await sleep(1200);
+		if (run !== this.runId) return;
+		this.releaseDay1();
+		await sleep(1400);
+		if (run !== this.runId) return;
+		this.goto('mes');
+	}
 
 	async runOptimization() {
 		if (!this.atpDone || this.optimizing) return;
@@ -401,7 +398,6 @@ class Demo {
 
 	private confirm(c: Omit<Confirmation, 'id' | 'time'>, t: number) {
 		this.confirmations = [{ ...c, id: this.confirmations.length + 1, time: fmtClock(t) }, ...this.confirmations];
-		this.erpLastUpdate = t;
 	}
 
 	private onEvent = (e: MesEvent) => {
@@ -524,8 +520,6 @@ class Demo {
 		const name = STAGES.find((s) => s.id === stage)!.name;
 		triggerDisturbance(this.mes, stage, d.duration, d.cause, d.code);
 		const t = this.mes.t;
-		this.alarmKnownAt = t;
-		this.erpLastUpdate = t;
 		this.updatePrognosis();
 		this.send({ from: 'FELD', to: 'SPS', kind: 'alarm', title: d.sensor, protocol: 'IO-Link / 4–20 mA' });
 		this.send(
@@ -690,67 +684,6 @@ class Demo {
 	}
 
 	// =====================================================================
-	// Alert-Monitor des APS
-	// =====================================================================
-	private computeAlerts(): Alert[] {
-		const list: Alert[] = [];
-		const ep = this.erpPlan;
-		const optimized = !!this.apsPlan;
-		for (const d of ep.overloadDays) {
-			list.push({
-				id: `ov-${d}`,
-				severity: 'hoch',
-				text: `Lackieranlage Tag ${d}: Auslastung ${Math.round((ep.loads[d - 1] / 450) * 100)} % (ERP-Plan, unbegrenzte Kapazität)`,
-				resolved: optimized,
-				source: 'PP/DS'
-			});
-		}
-		for (const row of this.material) {
-			for (const s of row.shortFor) {
-				list.push({
-					id: `mat-${row.id}-${s.orderId}`,
-					severity: 'hoch',
-					text: `Fehlteil ${row.name}: ${s.qty} Stk für ${s.orderId} (Tag ${s.due}), Wiederbeschaffung ${row.wbz} Tage`,
-					resolved: this.atpDone && !this.apsMaterial.some((r) => r.id === row.id && r.shortFor.length > 0),
-					source: 'SNP'
-				});
-			}
-		}
-		if (this.newOrderEntered) {
-			list.push({
-				id: 'atp-new',
-				severity: 'mittel',
-				text: `Liefertermin ${NEW_ID} (Tag 3) ohne Kapazitäts-/Materialprüfung zugesagt`,
-				resolved: this.atpDone,
-				source: 'Global ATP'
-			});
-		}
-		const dist = this.mes?.disturbances ?? [];
-		for (const d of dist) {
-			list.push({
-				id: `dist-${d.code}-${d.at}`,
-				severity: 'hoch',
-				text: `Störung ${d.code} ${STAGES.find((s) => s.id === d.machine)!.name} um ${fmtClock(d.at)} – ${d.cause}`,
-				resolved: this.decision !== 'none' || !!this.replan,
-				source: 'MES'
-			});
-		}
-		if (this.replan) {
-			for (const slot of this.replan.best.byDay.flat().filter((s) => s.late)) {
-				const rem = slot.job.id.endsWith('-R');
-				list.push({
-					id: `late-${slot.job.id}`,
-					severity: 'hoch',
-					text: `${rem ? `Restmenge ${slot.job.qty}× ` : ''}${slot.job.orderId} (${slot.job.customer}) verspätet: Tag ${slot.day} statt Tag ${slot.job.due} – Kunde informieren`,
-					resolved: false,
-					source: 'PP/DS'
-				});
-			}
-		}
-		return list.sort((a, b) => Number(a.resolved) - Number(b.resolved));
-	}
-
-	// =====================================================================
 	reset() {
 		this.runId++;
 		this.pause();
@@ -761,7 +694,6 @@ class Demo {
 		this.selectedMsg = null;
 		this.signals = 0;
 		this.orders = structuredClone(BACKLOG);
-		this.orderFormOpen = false;
 		this.newOrderEntered = false;
 		this.mrpStage = 0;
 		this.atpStep = -1;
@@ -778,8 +710,6 @@ class Demo {
 		this.prognosis = null;
 		this.decision = 'none';
 		this.overtime = 0;
-		this.erpLastUpdate = null;
-		this.alarmKnownAt = null;
 		this.rand = makeRand(7);
 		this.acc = 0;
 		this.replan = null;

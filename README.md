@@ -28,32 +28,29 @@ Die App läuft vollständig im Browser (kein Server nötig). `npm run build` erz
   und den Inhalt von `build/` veröffentlichen (z. B. per GitHub Action `actions/upload-pages-artifact`, Pfad `build`).
 - **Lokal testen:** `npm run preview`
 
-## Ablauf im Vortrag (geführte Tour, 12 Schritte)
+## Ablauf im Vortrag (geführte Tour, 8 Schritte)
 
-| Schritt | System | Was passiert | Theorie |
+Jeder Schritt ist **ein Klick** auf einen hervorgehobenen Button, oben steht immer, was zu tun ist.
+
+| Schritt | System | Klick | Was man sieht |
 | --- | --- | --- | --- |
-| 1 | Start | Szenario, drei Systeme, Pyramide | Einordnung ERP/APS/MES |
-| 2 | ERP | Kundenauftrag 60× E-Bike, lokale Verfügbarkeitsprüfung | ERP sieht nur das eigene Werk |
-| 3 | ERP | MRP-Lauf in 4 Stufen → Überlast bis 154 %, Akku-Fehlteil für den neuen Auftrag | Sukzessivplanung, unbegrenzte Kapazität, keine Rückkopplung |
-| 4 | APS | Global ATP: 30 Kassel + 10 Leipzig + 20 Eigenfertigung, Akku-Zusage direkt vom Lieferanten | unternehmensübergreifende Planung, ATP/CTP |
-| 5 | APS | PP/DS-Optimierung (Branch & Bound), Rüstzeit 335 → 155 min | optimierende Planung, begrenzte Kapazität, Alert-Monitor |
-| 6 | APS → ERP | Planaufträge zurück ins ERP | Kopplung über Schnittstelle (SAP APO: CIF) |
-| 7 | ERP → MES | Fertigungsaufträge für Montag freigeben | Ebene 4 → Ebene 3 (ISA-95 / B2MML) |
-| 8 | MES | Schicht läuft, Soll/Ist/Prognose, OEE, Rückmeldungen | Feinsteuerung, BDE/MDE |
-| 9 | Halle | Störung an der Lackieranlage auslösen | Ebenen 0–2: Sensor, SPS, SCADA |
-| 10 | MES | Prognose + Entscheidung: Überstunden oder Verschieben | Reaktion auf Störgrößen, Soll-Ist-Abgleich |
-| 11 | MES → ERP → APS | Schichtende, Ist-Daten zurück, APS plant neu | geschlossener Regelkreis |
-| 12 | Fazit | Kennzahlen, Schnittstellen-Übersicht | Plandaten ↓, Ist-Daten ↑ |
+| 1 | Start | „Los geht’s“ | Szenario und die drei Systeme |
+| 2 | ERP | „Auftrag ins ERP übernehmen“ | Sukzessivplanung: Termin zugesagt, aber Überlast bis 154 % und Akku-Fehlteil |
+| 3 | APS | „Mit APS planen“ | Netzwerkprüfung inkl. Lieferant (Global ATP), dann Optimierung: Rüstzeit 335 → 155 min, keine Überlast |
+| 4 | APS → ERP → MES | „Plan übergeben & freigeben“ | Plandaten fließen in der Pyramide nach unten |
+| 5 | MES | „Schicht starten“ | Maschinen laufen, Ist-Daten fließen nach oben |
+| 6 | Halle | „⚡ Störung auslösen“ (Lackieranlage) | Alarm läuft von Sensor über SPS und SCADA bis ins ERP/APS |
+| 7 | MES | „Überstunden“ oder „Rest verschieben“ | MES zeigt Folgen sofort; Vergleich „mit vs. ohne MES“; APS plant neu |
+| 8 | Fazit | – | Kennzahlen und Datenflüsse im Überblick |
 
-Im **Datenfluss-Monitor** (rechts) kann jede Nachricht angeklickt werden, um Beispiel-Nutzdaten zu sehen
-(EDI, CIF, B2MML `ProductionSchedule` / `ProductionPerformance`, OPC UA).
+Im Nachrichten-Fenster rechts kann jede Nachricht angeklickt werden, um Beispiel-Nutzdaten zu sehen
+(EDI, CIF, B2MML, OPC UA).
 
 Tipps:
 
-- Tempo der Schicht oben im MES/Halle einstellen (1× … 15×).
-- Eine Störung an der **Montage** oder am **Schweißroboter** hat keine Auswirkung auf das Schichtende (Puffer,
-  kein Engpass) – schöner Kontrast zur Lackieranlage.
-- „Reset“ oben rechts setzt alles zurück, die Abläufe sind deterministisch.
+- Tempo der Schicht im MES einstellen (langsam / normal / schnell).
+- Die Störung lässt sich auch direkt im MES an der Kachel „Lackieranlage L2“ auslösen.
+- „Reset“ oben rechts setzt alles zurück, die Abläufe sind immer gleich.
 
 ## Technik
 

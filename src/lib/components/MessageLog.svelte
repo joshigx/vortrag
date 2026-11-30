@@ -18,21 +18,16 @@
 		info: 'Auftrag/Info'
 	};
 
-	let filter = $state<'all' | MsgKind>('all');
-	let list = $derived(filter === 'all' ? demo.messages : demo.messages.filter((m) => m.kind === filter));
+	let list = $derived(demo.messages);
 </script>
 
 <div class="log">
 	<div class="head">
-		<h3>Datenfluss-Monitor</h3>
-		<div class="filters">
-			{#each [['all', 'Alle'], ['plan', 'Plan ↓'], ['ist', 'Ist ↑'], ['alarm', 'Alarm']] as [k, l] (k)}
-				<button class:on={filter === k} onclick={() => (filter = k as typeof filter)}>{l}</button>
-			{/each}
-		</div>
+		<h3>Nachrichten</h3>
+		{#if list.length}<span class="small muted">anklicken für Details</span>{/if}
 	</div>
 	{#if list.length === 0}
-		<p class="empty">Noch keine Nachrichten. Sobald Systeme Daten austauschen, erscheinen sie hier – klick eine Nachricht an, um die Nutzdaten zu sehen.</p>
+		<p class="empty">Noch keine Nachrichten. Sobald Systeme Daten austauschen, erscheinen sie hier.</p>
 	{:else}
 		<ul>
 			{#each list as m (m.id)}
@@ -71,21 +66,6 @@
 	}
 	h3 {
 		font-size: 0.95rem;
-	}
-	.filters {
-		display: flex;
-		gap: 0.2rem;
-	}
-	.filters button {
-		padding: 0.15rem 0.45rem;
-		font-size: 0.72rem;
-		font-weight: 600;
-		border-radius: 6px;
-	}
-	.filters button.on {
-		background: var(--ink);
-		color: #fff;
-		border-color: var(--ink);
 	}
 	.empty {
 		font-size: 0.82rem;

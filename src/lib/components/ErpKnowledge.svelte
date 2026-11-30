@@ -1,58 +1,45 @@
 <script lang="ts">
 	import { SHIFT_MIN, fmtClock } from '#lib/sim/data.ts';
 	import { demo } from '#lib/sim/demo.svelte.ts';
-	import { STAGES } from '#lib/sim/mes.ts';
 
 	let mes = $derived(demo.mes);
 	let started = $derived(!!mes && mes.t > 0);
 	let good = $derived(mes ? mes.fas.reduce((s, f) => s + f.done[2], 0) : 0);
 	let scrap = $derived(mes ? mes.fas.reduce((s, f) => s + f.scrap, 0) : 0);
-	let finished = $derived(mes ? mes.fas.filter((f) => f.status === 'fertig').length : 0);
 	let dist = $derived(mes?.disturbances[mes.disturbances.length - 1] ?? null);
 	let ended = $derived(!!mes?.ended);
+	const dash = '—';
 </script>
 
 <div class="cmp">
 	<div class="head"></div>
-	<div class="head with">ERP <b>mit</b> MES</div>
-	<div class="head without">ERP <b>ohne</b> MES</div>
+	<div class="head with">mit MES</div>
+	<div class="head without">ohne MES</div>
 
-	<div class="k">Letzte Info aus der Halle</div>
-	<div class="with">{started ? (demo.erpLastUpdate !== null ? `${fmtClock(demo.erpLastUpdate)} Uhr (laufend)` : 'laufend') : '—'}</div>
-	<div class="without">{started ? '06:00 Uhr (Freigabe)' : '—'}</div>
-
-	<div class="k">Fertigungsaufträge</div>
-	<div class="with">{started ? `${finished} fertig, ${mes!.fas.length - finished} offen` : '—'}</div>
-	<div class="without">{started ? `Status „freigegeben“ – Fortschritt unbekannt` : '—'}</div>
-
-	<div class="k">Gutmenge / Ausschuss</div>
-	<div class="with">{started ? `${good} gut · ${scrap} Ausschuss` : '—'}</div>
-	<div class="without">{started ? 'unbekannt (Schichtzettel folgt)' : '—'}</div>
+	<div class="k">Gefertigt</div>
+	<div class="with">{started ? `${good} Räder, ${scrap} Ausschuss` : dash}</div>
+	<div class="without">{started ? 'unbekannt' : dash}</div>
 
 	<div class="k">Störung</div>
-	<div class="with" class:alarm={!!dist}>
-		{dist ? `${dist.code} ${STAGES.find((s) => s.id === dist.machine)!.short}: bekannt seit ${fmtClock(dist.at)} (sofort)` : started ? 'keine' : '—'}
-	</div>
-	<div class="without" class:alarm={!!dist}>{dist ? 'unbekannt' : started ? 'keine bekannt' : '—'}</div>
+	<div class="with" class:alarm={!!dist}>{dist ? `bekannt seit ${fmtClock(dist.at)}` : started ? 'keine' : dash}</div>
+	<div class="without" class:alarm={!!dist}>{dist ? 'unbekannt' : started ? 'keine bekannt' : dash}</div>
 
-	<div class="k">Erwartetes Schichtende</div>
-	<div class="with" class:alarm={(demo.prognosis?.end ?? 0) > mes?.shiftEnd!}>
-		{demo.prognosis && started ? `${fmtClock(demo.prognosis.end)} Uhr (Prognose)` : '—'}
+	<div class="k">Fertig um</div>
+	<div class="with" class:alarm={(demo.prognosis?.end ?? 0) > (mes?.shiftEnd ?? SHIFT_MIN)}>
+		{demo.prognosis && started ? `${fmtClock(demo.prognosis.end)} (Prognose)` : dash}
 	</div>
-	<div class="without">{started ? `${fmtClock(SHIFT_MIN)} Uhr (laut Plan)` : '—'}</div>
+	<div class="without">{started ? `${fmtClock(SHIFT_MIN)} (laut Plan)` : dash}</div>
 
-	<div class="k">Reaktion möglich?</div>
-	<div class="with">{started ? (dist ? 'ja – sofort (Überstunden, Umplanen, Kunde informieren)' : 'ja – jederzeit') : '—'}</div>
-	<div class="without">
-		{started ? (ended ? 'Schichtzettel wird morgen ~08:00 manuell erfasst' : 'erst nach Schichtende, wenn der Schichtzettel erfasst ist') : '—'}
-	</div>
+	<div class="k">Infos im ERP</div>
+	<div class="with">{started ? 'sofort, laufend' : dash}</div>
+	<div class="without">{started ? (ended ? 'morgen früh (Schichtzettel)' : 'erst nach Schichtende') : dash}</div>
 </div>
 
 <style>
 	.cmp {
 		display: grid;
-		grid-template-columns: minmax(120px, 0.8fr) 1fr 1fr;
-		font-size: 0.84rem;
+		grid-template-columns: minmax(100px, 0.7fr) 1fr 1fr;
+		font-size: 0.88rem;
 		border: 1px solid var(--line);
 		border-radius: 8px;
 		overflow: hidden;
@@ -62,8 +49,8 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.head {
-		font-size: 0.78rem;
-		font-weight: 600;
+		font-size: 0.8rem;
+		font-weight: 700;
 		background: #f8fafc;
 	}
 	.head.with {
@@ -77,7 +64,7 @@
 	.k {
 		color: var(--muted);
 		font-weight: 600;
-		font-size: 0.78rem;
+		font-size: 0.8rem;
 	}
 	.with {
 		background: color-mix(in srgb, var(--good-soft) 40%, white);
@@ -93,10 +80,5 @@
 	.without.alarm {
 		color: var(--bad);
 		font-weight: 700;
-	}
-	@media (max-width: 520px) {
-		.cmp {
-			font-size: 0.76rem;
-		}
 	}
 </style>

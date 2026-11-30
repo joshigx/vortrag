@@ -8,10 +8,9 @@
 	let { dark = false }: Props = $props();
 
 	const SPEEDS = [
-		{ v: 4, l: '1×' },
-		{ v: 10, l: '2,5×' },
-		{ v: 25, l: '6×' },
-		{ v: 60, l: '15×' }
+		{ v: 4, l: 'langsam' },
+		{ v: 12, l: 'normal' },
+		{ v: 40, l: 'schnell' }
 	];
 	let mes = $derived(demo.mes!);
 </script>

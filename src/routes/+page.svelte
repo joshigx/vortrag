@@ -21,7 +21,6 @@
 	];
 
 	let sideOpen = $state(true);
-	let alertCount = $derived(demo.alerts.filter((a) => !a.resolved).length);
 	let confirmReset = $state(false);
 </script>
 
@@ -41,7 +40,6 @@
 				<button class:on={demo.tab === t.id} style={`--c: ${t.color}`} onclick={() => demo.goto(t.id)}>
 					{t.label}
 					{#if t.sub}<small>{t.sub}</small>{/if}
-					{#if t.id === 'aps' && alertCount > 0}<span class="badge">{alertCount}</span>{/if}
 					{#if t.id === 'mes' && demo.activeDisturbance}<span class="badge">!</span>{/if}
 				</button>
 			{/each}
@@ -51,7 +49,7 @@
 				<span class="clock mono" class:running={demo.running}>Mo {fmtClock(demo.mes.t)}</span>
 			{/if}
 			{#if !demo.tourOpen}
-				<button onclick={() => (demo.tourOpen = true)}>Tour</button>
+				<button onclick={() => (demo.tourOpen = true)}>Anleitung</button>
 			{/if}
 			{#if confirmReset}
 				<button
@@ -89,7 +87,7 @@
 		<aside>
 			<div class="side-inner">
 				<div class="side-head">
-					<h3>Automatisierungspyramide <span class="muted">(ISA-95)</span></h3>
+					<h3>Datenfluss <span class="muted">(ISA-95)</span></h3>
 					<button class="toggle" onclick={() => (sideOpen = !sideOpen)} title={sideOpen ? 'Seitenleiste einklappen' : 'Seitenleiste ausklappen'}>
 						{sideOpen ? '⟩' : '⟨'}
 					</button>

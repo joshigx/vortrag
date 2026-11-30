@@ -22,18 +22,15 @@
 		if (i === 0)
 			return [
 				{ k: 'Schweißstrom', v: `${on ? r(186, 4).toFixed(0) : '0'} A`, bad: down },
-				{ k: 'Drahtvorschub', v: `${on ? r(8.2, 0.1).toFixed(1) : down ? '0,0' : '0,0'} m/min`, bad: down },
-				{ k: 'Schutzgas', v: `${on ? r(14, 0.3).toFixed(1) : '0,0'} l/min` }
+				{ k: 'Drahtvorschub', v: `${on ? r(8.2, 0.1).toFixed(1) : '0,0'} m/min`, bad: down }
 			];
 		if (i === 1)
 			return [
 				{ k: 'Pumpendruck P2', v: `${down ? r(0.4, 0.05).toFixed(2) : r(3.2, 0.04).toFixed(2)} bar`, bad: down },
-				{ k: 'Ofentemperatur', v: `${r(180, 1.2).toFixed(1)} °C` },
-				{ k: 'Farbe (Rezept)', v: m.color ? COLORS[m.color as ColorId].name : '—' }
+				{ k: 'Ofentemperatur', v: `${r(180, 1.2).toFixed(1)} °C` }
 			];
 		return [
 			{ k: 'Drehmoment', v: `${down ? r(4.1, 0.1).toFixed(1) : on ? r(6.0, 0.15).toFixed(1) : '0,0'} Nm`, bad: down },
-			{ k: 'Schraubfälle OK', v: `${m.count * 8}` },
 			{ k: 'Taktband', v: on ? '0,5 m/s' : 'Stopp' }
 		];
 	}
@@ -41,8 +38,6 @@
 	function bits(m: Machine) {
 		return [
 			{ a: 'Q0.0', k: 'Läuft', on: m.status === 'läuft' },
-			{ a: 'Q0.1', k: 'Rüsten', on: m.status === 'rüstet' },
-			{ a: 'I0.3', k: 'Teil da', on: m.unitRemaining > 0 },
 			{ a: 'M10.0', k: 'Störung', on: m.status === 'störung', alarm: true }
 		];
 	}
@@ -133,8 +128,8 @@
 					{/if}
 					<button
 						class="fault"
-						class:pulse={demo.step === 8 && st.id === 'paint' && !demo.activeDisturbance}
-						disabled={mes.ended || !!demo.activeDisturbance}
+						class:pulse={st.id === 'paint' && mes.disturbances.length === 0 && mes.t > 0 && !mes.ended}
+						disabled={mes.ended || !!demo.activeDisturbance || mes.t === 0}
 						onclick={() => demo.disturb(st.id)}
 					>
 						⚡ Störung auslösen
@@ -152,17 +147,11 @@
 
 		<div class="explain">
 			<div>
-				<b>Ebene 0 – Feld:</b> Sensoren (Druck, Temperatur, Strom, Kamera) und Aktoren (Pumpen, Roboterachsen) liefern Messwerte im Millisekundentakt.
-			</div>
-			<div>
-				<b>Ebene 1 – SPS:</b> Steuert die Maschine zyklisch (ca. 10 ms) und setzt Bits wie „Läuft“, „Störung“, „Teil fertig“.
-			</div>
-			<div>
-				<b>Ebene 2 – SCADA/HMI:</b> Visualisiert den Prozess für die Werker – diese Ansicht. Alarme erscheinen hier zuerst.
+				<b>Ebene 0</b> Sensoren messen · <b>Ebene 1</b> SPS steuert die Maschine · <b>Ebene 2</b> SCADA zeigt alles an (diese Ansicht)
 			</div>
 			<div class="hl">
-				<b>Und das ERP?</b> Mit Tausenden Signalen pro Minute kann das ERP nichts anfangen. Das <b style="color: #fdba74">MES</b> verdichtet sie zu
-				Stückzahlen, Zeiten, Ausschuss und Störmeldungen – und meldet nur das Relevante weiter.
+				Tausende Signale pro Minute – damit kann das ERP nichts anfangen. Das <b>MES</b> verdichtet sie zu Stückzahlen, Ausschuss und
+				Störmeldungen.
 			</div>
 		</div>
 	{/if}
@@ -436,7 +425,7 @@
 	}
 	.explain {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 		gap: 0.6rem;
 		font-size: 0.82rem;
 		color: #cbd5e1;

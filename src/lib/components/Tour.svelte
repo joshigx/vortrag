@@ -22,132 +22,85 @@
 </script>
 
 <section class="tour" style={`--accent: ${ACCENT[s.tab]}`}>
-	<div class="progress" aria-hidden="true">
-		{#each TOUR as t, i (i)}
-			<button
-				class="dot"
-				class:cur={i === demo.step}
-				class:past={i < demo.step}
-				title={`${i + 1}. ${t.title}`}
-				onclick={() => go(i)}
-			></button>
-		{/each}
-	</div>
-	<div class="body">
-		<div class="txt">
-			<div class="kicker">
-				<span class="sys">{s.system}</span>
-				Schritt {demo.step + 1} von {TOUR.length}
-			</div>
+	<div class="txt">
+		<div class="head">
+			<span class="no">{demo.step + 1}/{TOUR.length}</span>
+			<span class="sys">{s.system}</span>
 			<h2>{s.title}</h2>
-			<p>{s.text}</p>
-			<p class="task" class:ok={done}>
-				<span class="ico">{done ? '✓' : '→'}</span>
-				{s.task}
-				{#if !onTab}
-					<button class="link" onclick={() => demo.goto(s.tab)}>zur Ansicht springen</button>
-				{/if}
-			</p>
 		</div>
-		<div class="nav">
-			<button onclick={() => go(demo.step - 1)} disabled={demo.step === 0}>Zurück</button>
-			{#if demo.step < TOUR.length - 1}
-				<button class="primary" class:pulse={done} onclick={() => go(demo.step + 1)}>
-					{done ? 'Weiter →' : 'Überspringen →'}
-				</button>
+		<p>{s.text}</p>
+		<p class="task" class:ok={done}>
+			<span class="ico">{done ? '✓' : '👉'}</span>
+			{s.task}
+			{#if !onTab}
+				<button class="link" onclick={() => demo.goto(s.tab)}>Ansicht öffnen</button>
 			{/if}
-			<button class="hide" onclick={() => (demo.tourOpen = false)} title="Tour ausblenden">✕</button>
-		</div>
+		</p>
 	</div>
+	<div class="nav">
+		<button onclick={() => go(demo.step - 1)} disabled={demo.step === 0} aria-label="Zurück">←</button>
+		{#if demo.step < TOUR.length - 1}
+			<button class="primary" class:pulse={done && demo.step > 0} onclick={() => go(demo.step + 1)}>Weiter →</button>
+		{/if}
+		<button class="hide" onclick={() => (demo.tourOpen = false)} title="Anleitung ausblenden" aria-label="Anleitung ausblenden">✕</button>
+	</div>
+	<div class="bar" aria-hidden="true"><i style:width={`${((demo.step + 1) / TOUR.length) * 100}%`}></i></div>
 </section>
 
 <style>
 	.tour {
-		background: #fff;
-		border: 1px solid var(--line);
-		border-top: 4px solid var(--accent);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
-		padding: 0.6rem 1rem 0.8rem;
-	}
-	.progress {
-		display: flex;
-		gap: 4px;
-		margin-bottom: 0.5rem;
-	}
-	.dot {
-		flex: 1;
-		height: 5px;
-		padding: 0;
-		border: none;
-		border-radius: 3px;
-		background: var(--line);
-	}
-	.dot.past {
-		background: color-mix(in srgb, var(--accent) 45%, white);
-	}
-	.dot.cur {
-		background: var(--accent);
-	}
-	.body {
+		position: relative;
 		display: flex;
 		gap: 1rem;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
+		background: #fff;
+		border: 1px solid var(--line);
+		border-left: 5px solid var(--accent);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow);
+		padding: 0.7rem 1rem 0.8rem;
+		overflow: hidden;
 	}
-	.kicker {
-		font-size: 0.74rem;
-		color: var(--muted);
-		font-weight: 600;
+	.head {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.no {
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
 	}
 	.sys {
 		background: var(--accent);
 		color: #fff;
 		border-radius: 4px;
-		padding: 0.05rem 0.4rem;
-		font-size: 0.7rem;
-		letter-spacing: 0.02em;
+		padding: 0.05rem 0.45rem;
+		font-size: 0.72rem;
+		font-weight: 700;
 	}
 	h2 {
-		font-size: 1.12rem;
-		margin: 0.2rem 0 0.25rem;
+		font-size: 1.08rem;
 	}
 	p {
-		margin: 0 0 0.35rem;
+		margin: 0.25rem 0 0;
 		font-size: 0.92rem;
 		color: var(--ink-2);
-		max-width: 80ch;
+		max-width: 75ch;
 	}
 	.task {
-		font-weight: 600;
+		font-weight: 700;
 		color: var(--accent);
 		display: flex;
 		align-items: center;
-		gap: 0.45rem;
+		gap: 0.4rem;
 		flex-wrap: wrap;
-		margin: 0;
 	}
 	.task.ok {
 		color: var(--good);
-	}
-	.ico {
-		display: inline-grid;
-		place-items: center;
-		width: 1.3rem;
-		height: 1.3rem;
-		border-radius: 50%;
-		background: currentColor;
-		color: #fff;
-		font-size: 0.75rem;
-	}
-	.task.ok .ico {
-		background: var(--good);
-	}
-	.task .ico {
-		background: var(--accent);
 	}
 	.link {
 		all: unset;
@@ -162,12 +115,27 @@
 		gap: 0.4rem;
 		flex-shrink: 0;
 	}
-	.hide {
-		padding: 0.45rem 0.6rem;
+	.bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: var(--line);
+	}
+	.bar i {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+		transition: width 0.4s;
 	}
 	@media (max-width: 720px) {
-		.body {
+		.tour {
 			flex-direction: column;
+			align-items: stretch;
+		}
+		.nav {
+			justify-content: flex-end;
 		}
 	}
 </style>
