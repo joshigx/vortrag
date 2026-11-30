@@ -42,8 +42,23 @@ export function atpQuery() {
 			quantity: 60,
 			requestedDate: 'Tag 3',
 			locations: ['HH01 Werk Hamburg', 'KS01 Zentrallager Kassel', 'LE01 Werk Leipzig'],
-			partners: [{ supplier: 'AkkuTec GmbH', material: 'M-350 Akku 500 Wh', channel: 'Lieferantenportal' }],
-			rules: ['Lagerbestand', 'Umlagerung', 'Lieferantenzusage', 'Capable-to-Promise']
+			rules: ['Lagerbestand', 'Umlagerung zwischen Lokationen', 'Restmenge: Capable-to-Promise über PP/DS']
+		},
+		null,
+		2
+	);
+}
+
+export function supplierRequest(qty: number, neededBy: number) {
+	return JSON.stringify(
+		{
+			request: 'Lieferanfrage',
+			channel: 'Lieferantenportal',
+			supplier: 'AkkuTec GmbH',
+			material: 'M-350 Akku 500 Wh',
+			quantity: qty,
+			neededBy: `Tag ${neededBy}`,
+			reason: 'Sekundärbedarf aus Stücklistenauflösung'
 		},
 		null,
 		2

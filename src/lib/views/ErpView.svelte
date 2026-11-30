@@ -32,8 +32,8 @@
 				<b>{NEW_ID}</b>
 				<span>{NEW_ORDER.customer} · {NEW_ORDER.qty}× E-Bike schwarz</span>
 				<span class="sp"></span>
-				{#if demo.atpDone}
-					<span class="tag good">Tag 3 zugesagt ✓ (vom APS geprüft)</span>
+				{#if demo.confirmed}
+					<span class="tag good">Tag {demo.promisedDay} zugesagt ✓ (vom APS geprüft)</span>
 				{:else}
 					<span class="tag warn">Tag 3 zugesagt – ungeprüft</span>
 				{/if}
@@ -83,7 +83,7 @@
 				</ul>
 				<Planboard {plan} highlight={NEW_ID} />
 				<ErpOverload {plan} />
-				{#if !demo.atpDone}
+				{#if !demo.confirmed}
 					<div class="cta">
 						<span>Das ERP kann diese Konflikte nicht selbst auflösen.</span>
 						<button class="primary" style="--accent: var(--aps)" onclick={() => demo.goto('aps')}>Mit dem APS lösen →</button>

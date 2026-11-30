@@ -5,7 +5,7 @@ Die Zuhörer verfolgen einen Kundenauftrag durch drei Systeme der fiktiven _Radw
 an der Automatisierungspyramide (ISA-95), welche Daten zwischen den Ebenen fließen.
 
 Inhaltliche Grundlage: Wannenwetsch (2021), _Integrierte Materialwirtschaft, Logistik, Beschaffung und Produktion_,
-Kap. 15.2 (APS) und 15.3 (MES). Alle Firmen, Personen und Zahlen sind erfunden.
+Kap. 15.2 (APS), 15.3 (MES) und 15.5 (Fallbeispiel: Ablauf im APS). Alle Firmen, Personen und Zahlen sind erfunden.
 
 ## Starten
 
@@ -44,7 +44,7 @@ Jeder Schritt ist **ein Klick** auf einen hervorgehobenen Button, oben steht imm
 | --- | --- | --- | --- |
 | 1 | Start | „Los geht’s“ | Szenario und die drei Systeme |
 | 2 | ERP | „Auftrag ins ERP übernehmen“ | Sukzessivplanung: Termin zugesagt, aber Überlast bis 154 % und Akku-Fehlteil |
-| 3 | APS | „Mit APS planen“ | Netzwerkprüfung inkl. Lieferant (Global ATP), dann Optimierung: Rüstzeit 335 → 155 min, keine Überlast |
+| 3 | APS | „Mit APS planen“ | Ablauf wie im Fallbeispiel: ① Global ATP über Werke und Lager → ② Stücklistenauflösung, fehlende Akkus beim Lieferanten → ③ Feinplanung im Leitstand (PP/DS): Rüstzeit 335 → 155 min, keine Überlast → ④ Termin an Global ATP, Zusage ans ERP |
 | 4 | APS → ERP → MES | „Plan übergeben & freigeben“ | Plandaten fließen in der Pyramide nach unten |
 | 5 | MES | „Schicht starten“ | Maschinen laufen, Ist-Daten fließen nach oben |
 | 6 | Halle | „⚡ Störung auslösen“ (Lackieranlage) | Alarm läuft von Sensor über SPS und SCADA bis ins ERP/APS |

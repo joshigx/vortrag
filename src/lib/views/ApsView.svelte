@@ -4,24 +4,35 @@
 	import Planboard from '#lib/components/Planboard.svelte';
 	import NetworkMap from '#lib/components/NetworkMap.svelte';
 	import Kpi from '#lib/components/Kpi.svelte';
-	import { DAY_CAP } from '#lib/sim/data.ts';
-	import { ATP_STEPS, NEW_ID, demo } from '#lib/sim/demo.svelte.ts';
+	import { COMPONENTS, DAY_CAP, NEW_ORDER, PRODUCTS } from '#lib/sim/data.ts';
+	import { AKKU_SUPPLY_DAY, APS_AKKU, APS_NEW_QTY, ATP_STEPS, NEW_ID, demo } from '#lib/sim/demo.svelte.ts';
 
 	let erp = $derived(demo.erpPlan);
 	let aps = $derived(demo.apsPlan);
 	let boardPlan = $derived(demo.search?.best ?? demo.apsStartPlan);
 	const risk = (p: typeof erp) => p.byDay.flat().filter((s) => s.end > DAY_CAP || s.late).length;
-	let atp = $derived(demo.atpStep >= 0 && !demo.atpDone ? ATP_STEPS[demo.atpStep] : null);
+	const phaseIdx = (p: typeof demo.apsPhase) => ['idle', 'atp', 'bom', 'ppds', 'confirm', 'done'].indexOf(p);
+	let phase = $derived(phaseIdx(demo.apsPhase));
+	let atp = $derived(demo.apsPhase === 'atp' && demo.atpStep >= 0 ? ATP_STEPS[demo.atpStep] : null);
+	let usage = (id: string) => COMPONENTS.find((c) => c.id === id)?.usage[NEW_ORDER.product] ?? 0;
+	let akkuNeed = APS_AKKU.shortFor[0];
+	let supplierAnswered = $derived(demo.atpStep >= 3 && !(demo.atpStep === 3 && demo.atpActive));
+	const BUSY = {
+		atp: '① Global ATP: prüfe Werke und Lager …',
+		bom: '② Löse die Bedarfe über die Stückliste auf …',
+		ppds: '③ Feinplanung im Leitstand (PP/DS) …',
+		confirm: '④ Melde den Termin an Global ATP …'
+	} as Record<string, string>;
 
 	// Während der Animation automatisch zum gerade aktiven Bereich scrollen
 	let netEl = $state<HTMLElement>();
+	let bomEl = $state<HTMLElement>();
 	let boardEl = $state<HTMLElement>();
+	let confirmEl = $state<HTMLElement>();
 	const show = (el?: HTMLElement) => untrack(() => el?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
 	$effect(() => {
-		if (demo.atpStep === 0) show(netEl);
-	});
-	$effect(() => {
-		if (demo.optimizing) show(boardEl);
+		const p = demo.apsPhase;
+		show(p === 'atp' ? netEl : p === 'bom' ? bomEl : p === 'ppds' ? boardEl : p === 'confirm' ? confirmEl : undefined);
 	});
 </script>
 
@@ -30,11 +41,11 @@
 		{#if !demo.newOrderEntered}
 			<span>Erst muss im ERP der neue Auftrag {NEW_ID} übernommen werden.</span>
 			<button onclick={() => demo.goto('erp')}>Zum ERP →</button>
-		{:else if demo.atpStep < 0}
+		{:else if demo.apsPhase === 'idle'}
 			<span>Das APS übernimmt den Auftrag und den ERP-Plan und plant beides neu.</span>
 			<button class="primary pulse big" style="--accent: var(--aps)" onclick={() => demo.runAps()}>▶ Mit APS planen</button>
 		{:else if demo.apsBusy}
-			<span class="busy">{demo.atpDone ? '② Optimiere Kapazität und Reihenfolge …' : '① Prüfe das Netzwerk …'}</span>
+			<span class="busy">{BUSY[demo.apsPhase]}</span>
 		{:else if !demo.released}
 			<span><b>Fertig geplant.</b> Jetzt geht der Plan zurück ins ERP und von dort an die Fertigung (MES).</span>
 			<button class="primary pulse big" style="--accent: var(--aps)" onclick={() => demo.handover()} disabled={demo.transferred}>
@@ -53,22 +64,75 @@
 	</div>
 
 	<section class="card" bind:this={netEl}>
-		<h3>① Netzwerk prüfen <span class="tag">Global ATP · unternehmensübergreifend</span></h3>
+		<h3>① Netzwerk prüfen <span class="tag">Global ATP · Werke und Lager</span></h3>
 		<NetworkMap />
 		{#if atp}
 			<p class="status"><b>{atp.title}:</b> {atp.text}</p>
 		{:else if demo.atpDone}
 			<p class="callout good">
-				<b>60 E-Bikes zum Wunschtermin Tag 3:</b> 30 aus Kassel, 10 aus Leipzig, nur 20 werden in Hamburg gefertigt. Die fehlenden
-				Akkus sagt der Lieferant AkkuTec direkt für Tag 2 zu – das ERP kannte nur das eigene Lager.
+				<b>40 von 60 E-Bikes kommen aus dem Netzwerk:</b> 30 aus Kassel, 10 aus Leipzig. Die restlichen {APS_NEW_QTY} fertigt Hamburg
+				selbst – was dafür gebraucht wird, zeigt ②.
 			</p>
 		{:else}
-			<p class="status muted">Das APS sieht eigene Werke und Lager – und Geschäftspartner wie den Akku-Lieferanten.</p>
+			<p class="status muted">Global ATP prüft nach hinterlegten Regeln alle Lokationen der Lieferkette: eigene Werke und Lager.</p>
+		{/if}
+	</section>
+
+	<section class="card" bind:this={bomEl}>
+		<h3>② Bedarfe auflösen <span class="tag">Stücklistenauflösung · Sekundärbedarf</span></h3>
+		{#if phase < phaseIdx('bom')}
+			<p class="status muted">Nach der Netzwerkprüfung: Was braucht Hamburg für die eigene Fertigung?</p>
+		{:else}
+			<p class="status">
+				<b>Primärbedarf:</b> {APS_NEW_QTY}× {PRODUCTS[NEW_ORDER.product].name} schwarz für die Eigenfertigung in Hamburg. Die Stückliste
+				liefert die <b>Sekundärbedarfe</b>, geprüft gegen alle Aufträge der Woche.
+			</p>
+			<div class="scroll-x">
+				<table>
+					<thead>
+						<tr>
+							<th>Komponente</th>
+							<th class="num">für {NEW_ID}</th>
+							<th class="num">Bedarf Woche</th>
+							<th class="num">Bestand</th>
+							<th class="num">fehlt</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each demo.apsMaterial as m (m.id)}
+							<tr>
+								<td>{m.id} {m.name}</td>
+								<td class="num">{usage(m.id) * APS_NEW_QTY}</td>
+								<td class="num">{m.gross}</td>
+								<td class="num">{m.stock}</td>
+								<td class="num" class:short={m.net > 0}>{m.net > 0 ? m.net : '–'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			{#if akkuNeed}
+				<p class="callout bad">
+					<b>{APS_AKKU.net} Akkus fehlen für {akkuNeed.orderId} (Tag {akkuNeed.due}):</b> Der neue Auftrag verbraucht Akkus aus dem Bestand.
+					Nachschub käme laut ERP-Stammdaten erst an Tag {1 + APS_AKKU.wbz}.
+				</p>
+				{#if demo.atpStep === 3 && demo.atpActive}
+					<p class="status busy">Anfrage beim Lieferanten AkkuTec …</p>
+				{:else if supplierAnswered}
+					<p class="callout good">
+						<b>AkkuTec sagt {APS_AKKU.net} Akkus bis Tag {AKKU_SUPPLY_DAY} zu.</b> Die Zusage kommt direkt vom Lieferanten, nicht aus den
+						eigenen Stammdaten.
+					</p>
+				{/if}
+			{/if}
 		{/if}
 	</section>
 
 	<section class="card" bind:this={boardEl}>
-		<h3>② Kapazität &amp; Reihenfolge optimieren <span class="tag">PP/DS · Lackieranlage</span></h3>
+		<h3>③ Feinplanung im Elektronischen Leitstand <span class="tag">PP/DS · ELS · Lackieranlage</span></h3>
+		<p class="small muted els">
+			Der Leitstand zeigt die Kapazitätssituation, simuliert Auftragsreihenfolgen und probiert alternative Einlastungen.
+		</p>
 		<p class="status">
 			{#if aps}
 				<b style="color: var(--aps)">Optimierter Plan:</b> Jeden Tag von hell nach dunkel lackieren, keine Überlast.
@@ -84,6 +148,35 @@
 				Exakte Optimierung (Branch &amp; Bound): {demo.search!.nodes} von {demo.search!.spaceSize.toLocaleString('de-DE')} möglichen Plänen
 				mussten genauer untersucht werden.
 			</p>
+		{/if}
+	</section>
+
+	<section class="card" bind:this={confirmEl}>
+		<h3>④ Termin bestätigen <span class="tag">PP/DS → Global ATP → ERP</span></h3>
+		{#if phase < phaseIdx('confirm')}
+			<p class="status muted">
+				Erst wenn die Feinplanung steht, gibt PP/DS den realistischen Termin an Global ATP. Dann geht die Zusage ans ERP.
+			</p>
+		{:else}
+			<div class="flow">
+				<span class="step" class:on={demo.atpStep >= 4} class:cur={demo.atpStep === 4 && demo.atpActive}>
+					<b>PP/DS</b>{APS_NEW_QTY} Stk Hamburg{demo.newSlot ? `, lackiert an Tag ${demo.newSlot.day}` : ''}
+				</span>
+				<span class="arr">→</span>
+				<span class="step" class:on={demo.atpStep >= 5} class:cur={demo.atpStep === 5 && demo.atpActive}>
+					<b>Global ATP</b>30 Kassel + 10 Leipzig + {APS_NEW_QTY} Hamburg = 60 Stk
+				</span>
+				<span class="arr">→</span>
+				<span class="step" class:on={demo.confirmed}>
+					<b>ERP</b>{demo.confirmed ? `Tag ${demo.promisedDay} bestätigt ✓` : 'Zusage …'}
+				</span>
+			</div>
+			{#if demo.confirmed}
+				<p class="callout good">
+					<b>60 E-Bikes zum Wunschtermin Tag {demo.promisedDay} bestätigt.</b> Diesmal ist die Zusage geprüft: Bestände im Netzwerk, Material
+					und Kapazität. Das ERP hatte vorher ungeprüft zugesagt.
+				</p>
+			{/if}
 		{/if}
 	</section>
 
@@ -143,6 +236,54 @@
 	}
 	.solver {
 		margin: 0.5rem 0 0;
+	}
+	.els {
+		margin: -0.3rem 0 0.3rem;
+	}
+	table {
+		margin: 0.2rem 0 0.6rem;
+	}
+	td.short {
+		color: var(--bad);
+		font-weight: 700;
+	}
+	.flow {
+		display: flex;
+		align-items: stretch;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin: 0.3rem 0 0.2rem;
+	}
+	.flow .step {
+		display: flex;
+		flex-direction: column;
+		border: 1.5px solid var(--line-2);
+		border-radius: 8px;
+		padding: 0.35rem 0.7rem;
+		font-size: 0.86rem;
+		color: var(--muted);
+		background: #fff;
+		transition: all 0.3s;
+	}
+	.flow .step b {
+		font-size: 0.74rem;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+	}
+	.flow .step.on {
+		border-color: var(--aps);
+		color: var(--ink);
+	}
+	.flow .step.on b {
+		color: var(--aps);
+	}
+	.flow .step.cur {
+		background: var(--aps-soft);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--aps) 25%, transparent);
+	}
+	.flow .arr {
+		align-self: center;
+		color: var(--muted);
 	}
 	.replan {
 		border: 2px solid var(--aps);

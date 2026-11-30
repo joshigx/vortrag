@@ -57,14 +57,39 @@ export interface Confirmation {
 export const NEW_ID = NEW_ORDER.id;
 export const APS_NEW_QTY = 20;
 
+/**
+ * Sekundärbedarf Akku, wenn Hamburg nur noch APS_NEW_QTY E-Bikes selbst fertigt
+ * (Stücklistenauflösung über alle Aufträge der Woche, nach Liefertermin).
+ */
+export const APS_AKKU = materialCheck(
+	jobsFromOrders([...BACKLOG, { ...NEW_ORDER, qty: APS_NEW_QTY }]),
+	COMPONENTS
+).find((r) => r.id === 'M-350')!;
+export const AKKU_SUPPLY_DAY = 2;
+
+/**
+ * Knoten, die das APS im Netzwerk anfragt – in der Reihenfolge des Fallbeispiels
+ * (Wannenwetsch, Kap. 15.5): 0–2 Global ATP über Werke und Lager, 3 Lieferant für den
+ * Sekundärbedarf, 4–5 Rückmeldung aus der PP/DS-Feinplanung und Zusage.
+ */
 export const ATP_STEPS = [
 	{ node: 'plant-hh', title: 'Werk Hamburg', text: '0 Stk auf Lager', qty: 0, day: null },
 	{ node: 'dc', title: 'Zentrallager Kassel', text: '30 Stk → Lieferung Tag 2', qty: 30, day: 2 },
 	{ node: 'plant-l', title: 'Werk Leipzig', text: '10 Stk → Lieferung Tag 3', qty: 10, day: 3 },
-	{ node: 'sup-akku', title: 'Lieferant AkkuTec', text: 'sagt 20 Akkus bis Tag 2 zu (ERP rechnet mit 5 Tagen)', qty: 20, day: 2 },
-	{ node: 'plant-hh', title: 'Werk Hamburg', text: 'fertigt die restlichen 20 Stk bis Tag 3 (Kapazität geprüft)', qty: 20, day: 3 },
-	{ node: 'cust', title: 'Ergebnis', text: '60 Stk zum Wunschtermin Tag 3 bestätigt ✓', qty: 60, day: 3 }
+	{
+		node: 'sup-akku',
+		title: 'Lieferant AkkuTec',
+		text: `sagt ${APS_AKKU.net} Akkus bis Tag ${AKKU_SUPPLY_DAY} zu (laut ERP-Stammdaten erst Tag ${1 + APS_AKKU.wbz})`,
+		qty: APS_AKKU.net,
+		day: AKKU_SUPPLY_DAY
+	},
+	{ node: 'plant-hh', title: 'Werk Hamburg', text: `fertigt ${APS_NEW_QTY} Stk (Termin aus PP/DS)`, qty: APS_NEW_QTY, day: 3 },
+	{ node: 'cust', title: 'Ergebnis', text: 'Liefertermin bestätigt ✓', qty: 60, day: 3 }
 ] as const;
+
+const APS_PHASES = ['idle', 'atp', 'bom', 'ppds', 'confirm', 'done'] as const;
+/** idle → ① Global ATP → ② Stücklistenauflösung → ③ PP/DS-Feinplanung → ④ Zusage → fertig */
+export type ApsPhase = (typeof APS_PHASES)[number];
 
 export const DISTURBANCES: Record<StageId, { duration: number; cause: string; code: string; sensor: string }> = {
 	weld: { duration: 40, cause: 'Drahtvorschub blockiert', code: 'A-1107', sensor: 'Vorschubmotor: Strom 0 A' },
@@ -90,8 +115,15 @@ class Demo {
 	mrpStage = $state(0);
 
 	// ---------------- APS
+	apsPhase = $state<ApsPhase>('idle');
+	/** zuletzt erreichter Schritt in ATP_STEPS (-1 = noch keiner) */
 	atpStep = $state(-1);
-	atpDone = $state(false);
+	/** Knoten atpStep wird gerade angefragt (Hervorhebung in der Netzwerkkarte) */
+	atpActive = $state(false);
+	/** Bestände im Netzwerk geprüft: Hamburg fertigt nur noch APS_NEW_QTY Stück */
+	atpDone = $derived(APS_PHASES.indexOf(this.apsPhase) >= APS_PHASES.indexOf('bom'));
+	/** Liefertermin vom APS bestätigt – erst nach der PP/DS-Feinplanung */
+	confirmed = $derived(this.apsPhase === 'done');
 	search = $state.raw<SearchProgress | null>(null);
 	optimizing = $state(false);
 	transferred = $state(false);
@@ -125,7 +157,13 @@ class Demo {
 	apsJobs = $derived(jobsFromOrders(this.orders, this.atpDone ? { [NEW_ID]: APS_NEW_QTY } : {}));
 	apsStartPlan = $derived(erpPlan(this.apsJobs));
 	apsPlan = $derived(this.search?.done ? this.search.best : null);
+	/** Einplanung des neuen Auftrags im optimierten Plan */
+	newSlot = $derived(this.apsPlan?.byDay.flat().find((s) => s.job.orderId === NEW_ID) ?? null);
+	/** Liefertermin, den das APS nach der Feinplanung zusagen kann */
+	promisedDay = $derived(this.newSlot ? Math.max(NEW_ORDER.due, this.newSlot.day) : null);
 	material = $derived(materialCheck(this.erpJobs, COMPONENTS));
+	/** Stücklistenauflösung im APS (mit der reduzierten Eigenfertigung) */
+	apsMaterial = $derived(materialCheck(this.apsJobs, COMPONENTS));
 	clock = $derived(this.mes ? fmtClock(this.mes.t) : null);
 	newOrder = $derived(this.orders.find((o) => o.id === NEW_ID) ?? null);
 	activeDisturbance = $derived(
@@ -133,7 +171,7 @@ class Demo {
 	);
 	overrun = $derived(this.prognosis ? Math.max(0, Math.round(this.prognosis.end - SHIFT_MIN)) : 0);
 	/** APS-Planung läuft gerade (Netzwerkprüfung oder Optimierung) */
-	apsBusy = $derived(this.atpStep >= 0 && !this.search?.done);
+	apsBusy = $derived(this.apsPhase !== 'idle' && this.apsPhase !== 'done');
 	mrpBusy = $derived(this.mrpStage > 0 && this.mrpStage < 5);
 
 	// =====================================================================
@@ -211,60 +249,105 @@ class Demo {
 	// =====================================================================
 	// APS
 	// =====================================================================
-	async runAtp() {
-		if (!this.newOrderEntered || this.atpStep >= 0) return;
+	/** Einen Knoten im Netzwerk anfragen; false, wenn inzwischen „Reset“ gedrückt wurde */
+	private async ask(step: number, run: number, ms = 1000) {
+		this.atpStep = step;
+		this.atpActive = true;
+		await sleep(ms);
+		if (run !== this.runId) return false;
+		this.atpActive = false;
+		return true;
+	}
+
+	/**
+	 * Ein Klick: Ablauf wie im Fallbeispiel (Wannenwetsch, Kap. 15.5)
+	 * ① Global ATP über Werke und Lager → ② Stücklistenauflösung (Sekundärbedarf, Lieferant)
+	 * → ③ PP/DS-Feinplanung im Leitstand → ④ realistischer Termin an Global ATP, Zusage ans ERP
+	 */
+	async runAps() {
+		if (!this.newOrderEntered || this.apsPhase !== 'idle') return;
 		const run = this.runId;
+		const alive = () => run === this.runId;
+
+		// ① Global ATP: alle Lokationen der Lieferkette
+		this.apsPhase = 'atp';
 		this.send({
 			from: 'APS',
 			to: 'SC',
 			kind: 'info',
-			title: 'Global ATP: Abfrage bei Werken, Lager und Lieferant',
-			detail: 'Eigene Standorte und der Akku-Lieferant AkkuTec (über das Lieferantenportal) werden abgefragt.',
-			protocol: 'APS-Netzwerkmodell / Collaboration',
+			title: 'Global ATP: Abfrage bei Werken und Lager',
+			detail: 'Das APS prüft nach hinterlegten Regeln alle Lokationen der Lieferkette: eigene Werke und das Zentrallager.',
+			protocol: 'APS-Netzwerkmodell',
 			payload: P.atpQuery()
 		});
-		for (let i = 0; i < ATP_STEPS.length; i++) {
-			this.atpStep = i;
-			await sleep(1000);
-			if (run !== this.runId) return;
-		}
-		// CTP-Prüfung wirklich rechnen: Ist mit 20 Stück ein termingerechter Plan möglich?
-		this.atpDone = true;
+		for (const i of [0, 1, 2]) if (!(await this.ask(i, run))) return;
 		this.send({
 			from: 'SC',
 			to: 'APS',
 			kind: 'ist',
-			title: 'Kassel 30 · Leipzig 10 · Hamburg 0 · AkkuTec: 20 Akkus bis Tag 2',
-			detail: 'Die Lieferzusage kommt direkt vom Geschäftspartner – nicht aus den eigenen Stammdaten.',
-			protocol: 'APS-Netzwerkmodell / Lieferantenportal'
+			title: `Kassel 30 · Leipzig 10 · Hamburg 0 → ${APS_NEW_QTY} Stk Eigenfertigung`,
+			detail: `40 E-Bikes kommen aus dem Netzwerk. Die restlichen ${APS_NEW_QTY} muss Hamburg selbst fertigen.`,
+			protocol: 'APS-Netzwerkmodell'
 		});
-		this.send(
-			{
+		await sleep(700);
+		if (!alive()) return;
+
+		// ② Stücklistenauflösung: Primär- und Sekundärbedarfe, Lieferant fragen
+		this.apsPhase = 'bom';
+		await sleep(1800);
+		if (!alive()) return;
+		if (APS_AKKU.net > 0) {
+			const need = APS_AKKU.shortFor[0];
+			this.send({
+				from: 'APS',
+				to: 'SC',
+				kind: 'info',
+				title: `Anfrage an AkkuTec: ${APS_AKKU.net} Akkus`,
+				detail: `Sekundärbedarf aus der Stücklistenauflösung, gebraucht für ${need.orderId} (Tag ${need.due}).`,
+				protocol: 'Lieferantenportal (Collaboration)',
+				payload: P.supplierRequest(APS_AKKU.net, need.due)
+			});
+			if (!(await this.ask(3, run, 1300))) return;
+			this.send({
+				from: 'SC',
+				to: 'APS',
+				kind: 'ist',
+				title: `AkkuTec: ${APS_AKKU.net} Akkus bis Tag ${AKKU_SUPPLY_DAY} zugesagt`,
+				detail: 'Die Lieferzusage kommt direkt vom Geschäftspartner – nicht aus den eigenen Stammdaten.',
+				protocol: 'Lieferantenportal (Collaboration)'
+			});
+			await sleep(700);
+			if (!alive()) return;
+		}
+
+		// ③ PP/DS: Kapazitätsfeinplanung im Elektronischen Leitstand
+		this.apsPhase = 'ppds';
+		await this.runOptimization();
+		if (!alive()) return;
+		await sleep(600);
+		if (!alive()) return;
+
+		// ④ realistischer Termin aus PP/DS → Global ATP → Zusage ans ERP
+		this.apsPhase = 'confirm';
+		if (!(await this.ask(4, run))) return;
+		if (!(await this.ask(5, run))) return;
+		const slot = this.newSlot;
+		if (slot) {
+			this.send({
 				from: 'APS',
 				to: 'ERP',
 				kind: 'plan',
-				title: `Liefertermin ${NEW_ID} bestätigt: Tag 3`,
-				detail: '30 Stk Kassel + 10 Stk Leipzig + 20 Stk Eigenfertigung Hamburg (Akkus von AkkuTec bis Tag 2)',
+				title: `Liefertermin ${NEW_ID} bestätigt: Tag ${this.promisedDay}`,
+				detail: `30 Stk Kassel + 10 Stk Leipzig + ${APS_NEW_QTY} Stk Hamburg. Der Termin für Hamburg kommt aus der PP/DS-Feinplanung (Lackierung an Tag ${slot.day}).`,
 				protocol: 'CIF (Core Interface)'
-			},
-			600
-		);
-	}
-
-	/** Ein Klick: Global ATP (Netzwerk) und danach PP/DS-Optimierung */
-	async runAps() {
-		if (!this.newOrderEntered || this.atpStep >= 0) return;
-		const run = this.runId;
-		await this.runAtp();
-		if (run !== this.runId) return;
-		await sleep(600);
-		if (run !== this.runId) return;
-		await this.runOptimization();
+			});
+		}
+		this.apsPhase = 'done';
 	}
 
 	/** Ein Klick: Plan APS -> ERP übergeben und Tag 1 ERP -> MES freigeben */
 	async handover() {
-		if (!this.apsPlan || this.released) return;
+		if (!this.apsPlan || !this.confirmed || this.released) return;
 		const run = this.runId;
 		this.transferPlan();
 		await sleep(1200);
@@ -302,7 +385,7 @@ class Demo {
 			to: 'ERP',
 			kind: 'plan',
 			title: `${list.length} optimierte Planaufträge an ERP`,
-			detail: 'Termine und Reihenfolge der Lackieranlage für Tag 1–5.',
+			detail: 'Termine und Reihenfolge der Lackieranlage für Tag 1–5. Im ERP werden daraus Planaufträge, Bedarfe und Termine bleiben mit dem APS synchron.',
 			protocol: 'CIF (Core Interface)',
 			payload: P.plannedOrders(list)
 		});
@@ -696,8 +779,9 @@ class Demo {
 		this.orders = structuredClone(BACKLOG);
 		this.newOrderEntered = false;
 		this.mrpStage = 0;
+		this.apsPhase = 'idle';
 		this.atpStep = -1;
-		this.atpDone = false;
+		this.atpActive = false;
 		this.search = null;
 		this.optimizing = false;
 		this.transferred = false;

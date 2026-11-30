@@ -31,9 +31,9 @@ export const TOUR: TourStep[] = [
 		tab: 'aps',
 		system: 'APS',
 		title: 'Das APS plant neu – optimierend und übergreifend',
-		text: 'Das APS fragt das ganze Netzwerk ab (auch den Lieferanten) und plant gegen die echte Kapazität der Lackieranlage.',
+		text: 'Wie im Fallbeispiel: Das APS prüft Werke und Lager (Global ATP), löst die Bedarfe über die Stückliste auf, plant die Lackieranlage im Leitstand fein (PP/DS) und bestätigt erst dann den Termin.',
 		task: 'Klicke auf „Mit APS planen“.',
-		done: () => !!demo.search?.done
+		done: () => demo.confirmed
 	},
 	{
 		tab: 'aps',

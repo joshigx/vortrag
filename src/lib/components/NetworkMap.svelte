@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { NETWORK, NETWORK_EDGES } from '#lib/sim/data.ts';
-	import { ATP_STEPS, demo } from '#lib/sim/demo.svelte.ts';
+	import { AKKU_SUPPLY_DAY, ATP_STEPS, demo } from '#lib/sim/demo.svelte.ts';
 
 	const W = 150;
 	const H = 54;
 	const byId = Object.fromEntries(NETWORK.map((n) => [n.id, n]));
 	const KIND = { supplier: 'Lieferant', plant: 'Werk', dc: 'Zentrallager', customer: 'Kunde' } as const;
 
-	let current = $derived(demo.atpStep >= 0 && !demo.atpDone ? ATP_STEPS[demo.atpStep].node : null);
+	let current = $derived(demo.atpActive ? ATP_STEPS[demo.atpStep].node : null);
 
 	/** Welche Mengen wurden bereits je Knoten zugeordnet? */
 	let allocated = $derived.by(() => {
 		const a: Record<string, number> = {};
-		const upto = demo.atpDone ? ATP_STEPS.length - 1 : demo.atpStep;
-		for (let i = 0; i <= upto && i < ATP_STEPS.length - 1; i++) {
+		// der letzte Schritt ist das Ergebnis, keine Zuordnung
+		for (let i = 0; i <= demo.atpStep && i < ATP_STEPS.length - 1; i++) {
 			const s = ATP_STEPS[i];
 			if (s.qty > 0) a[s.node] = (a[s.node] ?? 0) + s.qty;
 		}
@@ -23,7 +23,6 @@
 	const flowEdges = new Set(['plant-hh>dc', 'plant-l>dc', 'dc>cust', 'sup-akku>plant-hh']);
 	function edgeActive(a: string, b: string) {
 		if (!flowEdges.has(`${a}>${b}`)) return false;
-		if (demo.atpDone) return true;
 		const k = demo.atpStep;
 		if (a === 'dc' && b === 'cust') return k >= 1;
 		if (a === 'plant-l') return k >= 2;
@@ -75,10 +74,10 @@
 					<text text-anchor="middle" y="4" class="badge-t">{alloc}</text>
 				</g>
 				{#if n.kind === 'supplier'}
-					<text x={W - 30} y="-4" text-anchor="end" class="commit">Zusage Tag 2</text>
+					<text x={W - 30} y="-4" text-anchor="end" class="commit">Zusage Tag {AKKU_SUPPLY_DAY}</text>
 				{/if}
 			{/if}
-			{#if n.kind === 'customer' && demo.atpDone}
+			{#if n.kind === 'customer' && demo.confirmed}
 				<g transform={`translate(${W - 8}, -8)`}>
 					<circle r="15" class="badge ok" />
 					<text text-anchor="middle" y="5" class="badge-t">✓</text>
